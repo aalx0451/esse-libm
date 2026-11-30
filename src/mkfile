@@ -1,0 +1,26 @@
+INCDIR      = ../include
+OBJDIR      = obj
+CFLAGS      = -O3
+TARGET      = libm.a
+AR          = ar
+CC          = clang
+BASE_CFLAGS = $CPPFLAGS $CFLAGS -isystem $INCDIR -fPIC -std=c2y -fdefer-ts -fno-fast-math
+SRCS        = `find math -name '*.c' 2>/dev/null`
+
+OBJS        = ${SRCS:%.c=$OBJDIR/%.o}
+NPROC       = 4
+
+all:V: $TARGET
+
+$OBJDIR/%.o:Q: %.c
+    printf '\tCC\t%s\n' "$prereq"
+    mkdir -p `dirname $target`
+    $CC $BASE_CFLAGS -c $prereq -o $target
+
+$TARGET:Q: $OBJS
+    printf '\tAR\t%s\n' "$target"
+    $AR rcs $target $prereq
+
+clean:VQ:
+    printf '\tCLEAN\n'
+    rm -rf $TARGET $OBJDIR
