@@ -1,26 +1,42 @@
 INCDIR      = ../include
 OBJDIR      = obj
+GENDIR      = $OBJDIR/gen
 CFLAGS      = -O3
 TARGET      = libm.a
 AR          = ar
 CC          = clang
-BASE_CFLAGS = $CPPFLAGS $CFLAGS -isystem $INCDIR -fPIC -std=c2y -fdefer-ts -fno-fast-math
+SOLLYA      = sollya
+WNOOPT      = -Wno-unsupported-floating-point-opt -Wno-ignored-optimization-argument
+DONT_OPT_ME = -fno-fast-math -ffp-contract=off -frounding-math -fsignaling-nans -fno-builtin $WNOOPT
+BASE_CFLAGS = $CPPFLAGS $CFLAGS -isystem $INCDIR -iquote $GENDIR -fPIC -std=c2y -fdefer-ts $DONT_OPT_ME
 SRCS        = `find math -name '*.c' 2>/dev/null`
+SOLLYAS     = `find sollya -name '*.sollya' 2>/dev/null`
+SOLDEPS     = `find sollya -name '*.sollya' 2>/dev/null | sed 's|^sollya/\(.*\)\.sollya$|'"$OBJDIR"'/math/\1.o: '"$GENDIR"'/\1.h|'`
 
 OBJS        = ${SRCS:%.c=$OBJDIR/%.o}
-NPROC       = 4
+NPROC       = `n=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2); echo $((n + 2))`
 
 all:V: $TARGET
 
-$OBJDIR/%.o:Q: %.c
-    printf '\tCC\t%s\n' "$prereq"
-    mkdir -p `dirname $target`
-    $CC $BASE_CFLAGS -c $prereq -o $target
+$GENDIR/%.h:Q: sollya/%.sollya
+    printf '\tSOLLYA\t%s\n' "$prereq"
+    mkdir -p `dirname "$target"`
+    $SOLLYA "$prereq" > "$target.tmp" && mv "$target.tmp" "$target" || { rm -f "$target.tmp"; exit 1; }
+
+$OBJDIR/math/%.o:Q: math/%.c
+    printf '\tCC\t%s\n' "math/$stem.c"
+    mkdir -p `dirname "$target"`
+    sub=`dirname "$stem"`
+    $CC $BASE_CFLAGS -iquote "$GENDIR/$sub" -MMD -MF "$target.d" -c "math/$stem.c" -o "$target"
 
 $TARGET:Q: $OBJS
     printf '\tAR\t%s\n' "$target"
-    $AR rcs $target $prereq
+    rm -f "$target"
+    $AR rcs "$target" $prereq
 
 clean:VQ:
     printf '\tCLEAN\n'
-    rm -rf $TARGET $OBJDIR
+    rm -rf "$TARGET" "$OBJDIR"
+
+<| echo $SOLDEPS | xargs -n 2
+<| find $OBJDIR -name \*.d -exec cat {} + 2>/dev/null || true
