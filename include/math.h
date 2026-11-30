@@ -7,4 +7,14 @@
 # define HUGE_VAL __builtin_huge_val()
 #endif /* !__GNUC__ */
 
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
+
+double fabs(double x);
+
+#ifdef __cplusplus
+}
+#endif /* __cplusplus */
+
 #endif /* !_MATH_H */
