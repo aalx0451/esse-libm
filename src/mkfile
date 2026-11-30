@@ -1,20 +1,29 @@
-INCDIR      = ../include
-OBJDIR      = obj
-GENDIR      = $OBJDIR/gen
-CFLAGS      = -O3
-TARGET      = libm.a
-AR          = ar
-CC          = clang
-SOLLYA      = sollya
-WNOOPT      = -Wno-unsupported-floating-point-opt -Wno-ignored-optimization-argument
-DONT_OPT_ME = -fno-fast-math -ffp-contract=off -frounding-math -fsignaling-nans -fno-builtin $WNOOPT
-BASE_CFLAGS = $CPPFLAGS $CFLAGS -isystem $INCDIR -iquote $GENDIR -fPIC -std=c2y -fdefer-ts $DONT_OPT_ME
-SRCS        = `find math -name '*.c' 2>/dev/null`
-SOLLYAS     = `find sollya -name '*.sollya' 2>/dev/null`
-SOLDEPS     = `find sollya -name '*.sollya' 2>/dev/null | sed 's|^sollya/\(.*\)\.sollya$|'"$OBJDIR"'/math/\1.o: '"$GENDIR"'/\1.h|'`
+INCDIR             = ../include
+OBJDIR             = obj
+GENDIR             = $OBJDIR/gen
+OPTFLAGS           = -O3
+TARGET             = libm.a
+AR                 = ar
+CC                 = clang
+SOLLYA             = sollya
 
-OBJS        = ${SRCS:%.c=$OBJDIR/%.o}
-NPROC       = `n=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2); echo $((n + 2))`
+WNOOPT             = -Wno-unsupported-floating-point-opt -Wno-ignored-optimization-argument
+SUBNOPT            = -fdenormal-fp-math=ieee
+CORROPT            = -frounding-math -fsignaling-nans
+OPTSOFF            = -fno-fast-math -ffp-contract=off -fno-builtin
+PLEASE_DONT_OPT_ME = $OPTSOFF $CORROPT $WNOOPT $SUBNOPT
+
+STDFLAGS           = -std=c2y -fdefer-ts
+
+INCLUDES           = -isystem $INCDIR -iquote $GENDIR
+BASE_CFLAGS        = $OPTFLAGS $INCLUDES -fPIC $STDFLAGS $PLEASE_DONT_OPT_ME $CFLAGS $CPPFLAGS
+SRCS               = `find math -name '*.c' 2>/dev/null`
+SOLDEPS            = `find sollya -name '*.sollya' 2>/dev/null |\
+                      sed 's|^sollya/\(.*\)\.sollya$|'"$OBJDIR"'/math/\1.o: '"$GENDIR"'/\1.h|'`
+
+OBJS               = ${SRCS:%.c=$OBJDIR/%.o}
+NPROC              = `n=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null ||\
+                      echo 2); echo $((n + 2))`
 
 all:V: $TARGET
 
