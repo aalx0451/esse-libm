@@ -1,9 +1,11 @@
 #include <math.h>
 #include <string.h>
 
+typedef __UINT64_TYPE__ u64;
+
 double fabs(double x)
 {
-    __UINT64_TYPE__ bits;
+    u64 bits;
     memcpy(&bits, &x, sizeof(double));
 
     bits &= 0x7FFFFFFFFFFFFFFFULL;
