@@ -12,6 +12,7 @@ extern "C" {
 #endif /* __cplusplus */
 
 double fabs(double x);
+double sqrt(double x);
 
 #ifdef __cplusplus
 }

@@ -1,0 +1,130 @@
+prec = 165!;
+verbosity = 0!;
+display = decimal!;
+
+procedure print_u64(name, val) {
+    write("static constexpr __UINT64_TYPE__ ", name, " = ", val, "ULL;\n");
+};
+
+procedure poly_u64_ok(c0, c1, c2) {
+    var u_max;
+    u_max := 2^16 - 1;
+    if (c0 < 0 || c1 < 0 || c2 < 0) then { return 0; };
+    if (c1 * u_max >= 2^64 || c2 * u_max^2 >= 2^64) then { return 0; };
+    if (floor((c1 * u_max) / 2^16) > c0) then { return 0; };
+    if (c0 + floor((c2 * u_max^2) / 2^32) >= 2^64) then { return 0; };
+    return 1;
+};
+
+procedure nr_step_bounds(e_min, e_max) {
+    var g_at_min, g_at_max, g_min, g_max, r_min, r_max;
+
+    g_at_min := -1.5 * e_min^2 - 0.5 * e_min^3;
+    g_at_max := -1.5 * e_max^2 - 0.5 * e_max^3;
+    g_min := min(g_at_min, g_at_max);
+    if (e_min <= 0 && e_max >= 0) then {
+        g_max := 0;
+    } else {
+        g_max := max(g_at_min, g_at_max);
+    };
+
+    r_min := -2^(-30);
+    r_max := (1 + e_max) * (5 + (1 + e_max)^2) / 2^32;
+
+    return [|g_min + r_min, g_max + r_max|];
+};
+
+I := [0; 1 - 2^(-16)];
+f_even = 2^31 / sqrt(1 + _x_ + 2^(-17));
+f_odd  = 2^31 / sqrt(2 * (1 + _x_ + 2^(-17)));
+
+P_even = fpminimax(f_even, 2, [|0, 0, 0|], I, fixed, relative);
+P_odd  = fpminimax(f_odd,  2, [|0, 0, 0|], I, fixed, relative);
+
+c0_even :=  coeff(P_even, 0);
+c1_even := -coeff(P_even, 1);
+c2_even :=  coeff(P_even, 2);
+
+c0_odd  :=  coeff(P_odd, 0);
+c1_odd  := -coeff(P_odd, 1);
+c2_odd  :=  coeff(P_odd, 2);
+
+eps_poly := max(
+    sup(supnorm(P_even, f_even, I, relative, 2^(-20))),
+    sup(supnorm(P_odd,  f_odd,  I, relative, 2^(-20)))
+);
+
+f_ratio_min := 1 / sqrt(1 + 2^(-17));
+f_ratio_max := sqrt((1 + 2^(-16)) / (1 + 2^(-17)));
+
+e0_min := (1 - eps_poly) * f_ratio_min - 1 - (1 - 2^(-32)) / 2^30;
+e0_max := (1 + eps_poly) * f_ratio_max - 1 + (1 - 2^(-16)) / 2^30;
+
+e1_iv  := nr_step_bounds(e0_min, e0_max);
+e2_iv  := nr_step_bounds(e1_iv[0], e1_iv[1]);
+e2_min := e2_iv[0];
+e2_max := e2_iv[1];
+
+if (e2_max >= 0) then {
+    s_e2_max := 2^31 * e2_max;
+} else {
+    s_e2_max := 2^30 * e2_max;
+};
+if (e2_min >= 0) then {
+    s_e2_min := 2^30 * e2_min;
+} else {
+    s_e2_min := 2^31 * e2_min;
+};
+
+y0_bias := ceil(s_e2_max + 0.5);
+if (y0_bias < 0) then { y0_bias := 0; };
+
+h_min := y0_bias - s_e2_max - 0.5;
+h_max := y0_bias - s_e2_min + 0.5;
+
+if (e2_min >= 0) then {
+    t1_min := 2^23 * h_min * e2_min;
+} else {
+    t1_min := 2^23 * h_max * e2_min;
+};
+if (e2_max >= 0) then {
+    t1_max := 2^23 * h_max * e2_max;
+} else {
+    t1_max := 2^23 * h_min * e2_max;
+};
+
+t2_min := -2^22 * (h_max^2 / 2^30) * (1 + e2_max);
+t2_max := -2^22 * (h_min^2 / 2^31) * (1 + e2_min);
+
+min_q_err := t1_min + t2_min;
+max_q_err := t1_max + t2_max;
+
+q_round := nearestint((-(min_q_err + max_q_err) / 2) * 2^39);
+if (q_round < 0) then { q_round := 0; };
+
+final_min := min_q_err + q_round / 2^39;
+final_max := max_q_err + q_round / 2^39;
+q_margin  := min(1 + final_min, 1 - final_max);
+
+write("#pragma once\n\n");
+if (poly_u64_ok(c0_even, c1_even, c2_even) == 0 ||
+    poly_u64_ok(c0_odd,  c1_odd,  c2_odd)  == 0 ||
+    e0_min <= -1 || e0_max >= 1/3 ||
+    e1_iv[0] <= -1 || e1_iv[1] >= 1/3 ||
+    e2_min <= -1 || e2_max >= 1 ||
+    h_max >= 2^30 ||
+    q_margin <= 0) then {
+    write("#error \"Error proof failed!\"\n");
+};
+
+write("// q_err in [", final_min, "; ", final_max, "], q_margin = ", q_margin, "\n");
+print_u64("SQRT_C0_EVEN", c0_even);
+print_u64("SQRT_C1_EVEN", c1_even);
+print_u64("SQRT_C2_EVEN", c2_even);
+print_u64("SQRT_C0_ODD",  c0_odd);
+print_u64("SQRT_C1_ODD",  c1_odd);
+print_u64("SQRT_C2_ODD",  c2_odd);
+print_u64("SQRT_Y0_BIAS", y0_bias);
+print_u64("SQRT_Q_ROUND", q_round);
+
+quit;

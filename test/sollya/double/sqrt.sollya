@@ -1,0 +1,134 @@
+prec = 256!;
+verbosity = 0!;
+display = hexadecimal!;
+
+procedure emit_case(x) {
+    var rn, ru, rd, rz;
+    rn := round(sqrt(x), D, RN);
+    ru := round(sqrt(x), D, RU);
+    rd := round(sqrt(x), D, RD);
+    rz := round(sqrt(x), D, RZ);
+    write("    { ", x, ", { ", rn, ", ", ru, ", ", rd, ", ", rz, " } },\n");
+};
+
+procedure lift_sqrt_mod2k(c, K) {
+    var r, k, pow2k, half, d, is_odd;
+    if ((1 - c) == 16 * floor((1 - c) / 16)) then {
+        r := 1;
+    } else {
+        r := 5;
+    };
+    k := 4;
+    while (k < K) do {
+        pow2k := 2^k;
+        half := 2^(k - 1);
+        d := floor((r * r - c) / pow2k);
+        is_odd := (d != 2 * floor(d / 2));
+        if (is_odd) then { r := r + half; };
+        k := k + 1;
+    };
+    return r;
+};
+
+procedure emit_worst_cases(max_c) {
+    var c, r, half, full, y, m, j;
+    c := -max_c;
+    while (c <= max_c) do {
+        if ((c - 8 * floor(c / 8)) == 1) then {
+            r := lift_sqrt_mod2k(c, 54);
+            half := 2^53;
+            full := 2^54;
+            for j from 0 to 3 do {
+                if (j == 0) then { y := r; };
+                if (j == 1) then { y := half - r; };
+                if (j == 2) then { y := half + r; };
+                if (j == 3) then { y := full - r; };
+                if (y > half) then {
+                    m := (y * y - c) / full;
+                    if (m >= 2^52 && m < 2^53) then { emit_case(m * 2^(-52)); };
+                };
+            };
+
+            r := lift_sqrt_mod2k(c, 55);
+            half := 2^54;
+            full := 2^55;
+            for j from 0 to 3 do {
+                if (j == 0) then { y := r; };
+                if (j == 1) then { y := half - r; };
+                if (j == 2) then { y := half + r; };
+                if (j == 3) then { y := full - r; };
+                if (y > 2^53 && y < half) then {
+                    m := (y * y - c) / full;
+                    if (m >= 2^52 && m < 2^53) then { emit_case(m * 2^(-51)); };
+                };
+            };
+
+            r := lift_sqrt_mod2k(c, 52);
+            half := 2^51;
+            full := 2^52;
+            for j from 0 to 3 do {
+                if (j == 0) then { y := r; };
+                if (j == 1) then { y := half - r; };
+                if (j == 2) then { y := half + r; };
+                if (j == 3) then { y := full - r; };
+                if (y >= 2^52) then {
+                    m := (y * y - c) / full;
+                    if (m >= 2^52 && m < 2^53) then { emit_case(m * 2^(-52)); };
+                };
+            };
+
+            r := lift_sqrt_mod2k(c, 53);
+            half := 2^52;
+            full := 2^53;
+            for j from 0 to 3 do {
+                if (j == 0) then { y := r; };
+                if (j == 1) then { y := half - r; };
+                if (j == 2) then { y := half + r; };
+                if (j == 3) then { y := full - r; };
+                if (y >= 2^52 && y < 2^53) then {
+                    m := (y * y - c) / full;
+                    if (m >= 2^52 && m < 2^53) then { emit_case(m * 2^(-51)); };
+                };
+            };
+        };
+        c := c + 1;
+    };
+};
+
+write("#pragma once\n\n");
+write("static const test_t tests[] = {\n");
+
+write("    {  0x0.0p0, {  0x0.0p0,  0x0.0p0,  0x0.0p0,  0x0.0p0 } },\n");
+write("    { -0x0.0p0, { -0x0.0p0, -0x0.0p0, -0x0.0p0, -0x0.0p0 } },\n");
+write("    {  __builtin_inf(), { __builtin_inf(), __builtin_inf(), __builtin_inf(), __builtin_inf() } },\n");
+write("    { -__builtin_inf(), { __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\") } },\n");
+write("    {  __builtin_nan(\"\"), { __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\") } },\n");
+write("    { -__builtin_nan(\"\"), { __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\") } },\n");
+write("    { -1.0, { __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\") } },\n");
+write("    { -0x1p-1074, { __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\"), __builtin_nan(\"\") } },\n");
+
+emit_case(2^(-1074));
+emit_case(3 * 2^(-1074));
+emit_case((2^52 - 1) * 2^(-1074));
+emit_case(2^(-1022));
+emit_case(2^(-1021));
+emit_case(1);
+emit_case(2);
+emit_case(3);
+emit_case(4);
+emit_case(9);
+emit_case((2^26 + 1)^2 * 2^(-52));
+emit_case((2^26 + 12345)^2 * 2^(-51));
+emit_case((2^53 - 1) * 2^(971));
+
+for u from 0 to 65535 by 512 do {
+    emit_case((2^52 + u * 2^36) * 2^(-52));
+    emit_case((2^52 + u * 2^36 + 2^36 - 1) * 2^(-52));
+    emit_case((2^52 + u * 2^36) * 2^(-51));
+    emit_case((2^52 + u * 2^36 + 2^36 - 1) * 2^(-51));
+};
+
+emit_worst_cases(32);
+
+write("};\n");
+quit;
